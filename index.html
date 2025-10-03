@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>استعلام نتائج الطلاب</title>
+    <!-- تضمين Tailwind CSS لسهولة التصميم والاستجابة -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تضمين Font Awesome لأيقونات مثل أيقونة التليجرام والواتساب -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" xintegrity="sha512-SnH5WK+bZxgPHs44uWIX+LLMDJ8uR0Hz55J3c1L/2wXoW0/s0T3fA+Q6U7m42vXk4D7VwV5MvV5N5X7g5E2w==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- مكتبة Confetti لتأثير الفرقعة عند ظهور النتيجة -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+    <style>
+        /* إضافة خط عربي عصري */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        /* --- إخفاء أسهم حقل الإدخال (Spin Buttons) --- */
+        /* لمتصفحات Chrome, Safari, Edge, Opera */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        /* لمتصفح Firefox */
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- الحاوية الرئيسية للواجهة -->
+    <div class="w-full max-w-md bg-white shadow-2xl rounded-xl p-8 space-y-6">
+
+        <!-- قسم العنوان والوصف (تم حذف الإمضاء من هنا) -->
+        <div class="text-center space-y-2">
+            <h1 id="main-title" class="text-2xl font-bold text-gray-800">اعرف ترتيبك على الدفعة</h1>
+            <p id="main-description" class="text-sm text-gray-500">
+                أدخل رقم الجلوس للاستعلام.
+            </p>
+        </div>
+
+        <!-- نموذج الإستعلام (Query Form) -->
+        <div id="query-section" class="space-space-y-4">
+            <label for="seat-number" class="block text-sm font-medium text-gray-700">رقم الجلوس (ID)</label>
+            <input type="number" id="seat-number" placeholder="صلي علي النبي" required
+                   class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-lg text-center">
+            
+            <button id="search-button" onclick="checkResult()"
+                    class="w-full bg-blue-600 text-white p-3 rounded-lg font-semibold hover:bg-blue-700 transition duration-150 disabled:opacity-50">
+                بحث
+            </button>
+
+            <!-- رسالة الخطأ (مخفية) -->
+            <div id="error-message" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative text-sm" role="alert">
+                <span class="block sm:inline" id="error-text">الرجاء إدخال رقم جلوس صحيح.</span>
+            </div>
+            
+             <!-- رسالة التحميل (مخفية) -->
+            <p id="loading-message" class="hidden text-xs text-center text-gray-500 pt-2">
+                جاري تحميل ملف النتائج للمرة الأولى... قد يستغرق الأمر بعض الوقت.
+            </p>
+            
+             <!-- رسالة حدود البحث (مخفية) -->
+            <div id="limit-message" class="hidden bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded relative text-sm mt-3" role="alert">
+                <span id="limit-text">لقد وصلت للحد الأقصى للاستعلامات اليومية (8 محاولات). يرجى المحاولة غداً.</span>
+            </div>
+        </div>
+
+        <!-- قسم عرض النتائج (Result Display) -->
+        <div id="result-section" class="hidden space-y-4 pt-4 border-t border-gray-200">
+            <div class="bg-white p-6 rounded-lg shadow-inner text-center space-y-4">
+                
+                <!-- اسم الطالب (يبقى للعرض الأساسي) -->
+                <h2 id="student-name" class="text-xl font-bold text-gray-800 border-b pb-2"></h2>
+
+                <!-- حقول الترتيب والنسبة المئوية -->
+                <div class="grid grid-cols-2 gap-4">
+                    
+                    <!-- حقل الترتيب (تم نقله لليمين) -->
+                    <div class="p-3 rounded-lg bg-yellow-100 shadow-md">
+                        <p class="text-xs font-medium text-yellow-700 mb-1">الترتيب:</p>
+                        <p id="student-rank" class="text-2xl font-extrabold text-yellow-800"></p>
+                    </div>
+
+                    <!-- حقل النسبة المئوية (تم نقله لليسار) -->
+                    <div class="p-3 rounded-lg bg-green-100 shadow-md">
+                        <p class="text-xs font-medium text-green-700 mb-1">النسبة المئوية:</p>
+                        <p id="student-percentage" class="text-2xl font-extrabold text-green-800"></p>
+                    </div>
+
+                </div>
+
+                <!-- رسالة تهنئة احتفالية -->
+                <p class="text-xl font-extrabold text-blue-600 pt-3">ألف مبروك 🥳❤️❤️</p>
+                <p id="congrats-message" class="text-sm text-gray-500 pt-1">
+                    تابعوا آخر الأخبار والنصائح للمراحل القادمة!
+                </p>
+                
+                <!-- الإمضاء (تم نقله إلى هنا) -->
+                <p class="text-xs font-medium text-gray-400 text-center pt-4 pb-2 leading-none">
+                    عبدالرحمن رجب Batch 1
+                </p>
+
+                <!-- زر قناة التليجرام -->
+                <a href="https://t.me/Abdelrahman_Ragab1" target="_blank"
+                   class="inline-flex items-center justify-center w-full p-3 text-white bg-sky-500 rounded-lg font-semibold hover:bg-sky-600 transition duration-150 shadow-lg shadow-sky-200 mb-2">
+                    <i class="fab fa-telegram-plane ml-2 text-xl"></i>
+                    انضم لقناة التليجرام الخاصة بنا
+                </a>
+                
+                <!-- زر مجموعة الواتساب الجديدة -->
+                <a href="https://chat.whatsapp.com/KQtXMnoTR9r0o7ALPrIKWP" target="_blank"
+                   class="inline-flex items-center justify-center w-full p-3 text-white bg-green-500 rounded-lg font-semibold hover:bg-green-600 transition duration-150 shadow-lg shadow-green-200">
+                    <i class="fab fa-whatsapp ml-2 text-xl"></i>
+                    جروب "ساعد فتسعد" (فرقة ثانية)
+                </a>
+            </div>
+
+            <!-- زر العودة -->
+            <button onclick="resetApp()" class="w-full text-blue-600 font-semibold text-center hover:text-blue-800 transition duration-150 mt-4">
+                العودة للصفحة الرئيسية (استعلام جديد)
+            </button>
+        </div>
+    </div>
+
+    <!-- كود JavaScript للربط بـ Google Sheets وإدارة حدود البحث -->
+    <script>
+        // *************** إعدادات Google Sheets ***************
+        const SPREADSHEET_ID = '1ghVqeUpdjnVomoNA7Tfq8PFDzknPUhNZ7fln79rPiKs';
+        const SPREADSHEET_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json`;
+        
+        // *************** إعدادات حدود البحث ***************
+        const MAX_SEARCHES = 8;
+        const SEARCH_KEY = 'dailySearchCount';
+        const TIMESTAMP_KEY = 'lastSearchTimestamp';
+
+        let allResults = [];
+        let isDataLoaded = false;
+        
+        // المتغيرات الخاصة بالواجهة
+        const seatNumberInput = document.getElementById('seat-number');
+        const searchButton = document.getElementById('search-button');
+        const querySection = document.getElementById('query-section');
+        const resultSection = document.getElementById('result-section');
+        const errorMessage = document.getElementById('error-message');
+        const loadingMessage = document.getElementById('loading-message');
+        const limitMessage = document.getElementById('limit-message');
+
+        // عناصر العنوان الرئيسية
+        const mainTitle = document.getElementById('main-title');
+        const mainDescription = document.getElementById('main-description');
+
+        // --- دالة إدارة حدود البحث اليومية ---
+        function checkSearchLimit() {
+            const count = parseInt(localStorage.getItem(SEARCH_KEY) || '0');
+            const timestamp = parseInt(localStorage.getItem(TIMESTAMP_KEY) || '0');
+            const now = Date.now();
+            const oneDay = 24 * 60 * 60 * 1000; // 24 ساعة بالمللي ثانية
+
+            // إذا مر 24 ساعة على أول عملية بحث، يتم تصفير العداد
+            if (now - timestamp > oneDay) {
+                localStorage.setItem(SEARCH_KEY, '0');
+                localStorage.setItem(TIMESTAMP_KEY, now.toString()); // تحديث الوقت عند التصفير
+                limitMessage.classList.add('hidden');
+                return true; // مسموح بالبحث
+            }
+
+            if (count >= MAX_SEARCHES) {
+                searchButton.disabled = true;
+                limitMessage.classList.remove('hidden');
+                return false; // غير مسموح بالبحث
+            }
+            
+            limitMessage.classList.add('hidden');
+            return true; // مسموح بالبحث
+        }
+
+        // تسجيل محاولة بحث ناجحة
+        function recordSearchAttempt() {
+            let count = parseInt(localStorage.getItem(SEARCH_KEY) || '0');
+            let timestamp = parseInt(localStorage.getItem(TIMESTAMP_KEY) || '0');
+            const now = Date.now();
+            
+            if (timestamp === 0) {
+                 // إذا كانت أول محاولة في دورة 24 ساعة
+                 localStorage.setItem(TIMESTAMP_KEY, now.toString());
+            }
+            
+            count++;
+            localStorage.setItem(SEARCH_KEY, count.toString());
+        }
+
+        // دالة إطلاق تأثير الفرقعة (Confetti)
+        function launchConfetti() {
+            if (window.confetti) {
+                // إطلاق دفعة قوية من الأعلى
+                confetti({
+                    particleCount: 200,
+                    spread: 100,
+                    origin: { y: 0.6 }
+                });
+                // إطلاق دفعتين من الجانبين لملء الشاشة
+                confetti({
+                    particleCount: 100,
+                    angle: 60,
+                    spread: 80,
+                    origin: { x: 0 }
+                });
+                confetti({
+                    particleCount: 100,
+                    angle: 120,
+                    spread: 80,
+                    origin: { x: 1 }
+                });
+            }
+        }
+
+        // دالة لجلب البيانات من Google Sheets
+        async function fetchResultsFromSheet() {
+            loadingMessage.classList.remove('hidden');
+            searchButton.disabled = true;
+
+            try {
+                let response;
+                let attempts = 0;
+                const maxAttempts = 3;
+
+                while (attempts < maxAttempts) {
+                    try {
+                        response = await fetch(SPREADSHEET_URL);
+                        if (response.ok) break;
+                        
+                        if (attempts < maxAttempts - 1) {
+                            await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, attempts)));
+                        }
+                    } catch (e) {
+                         if (attempts < maxAttempts - 1) {
+                            await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, attempts)));
+                        } else {
+                             throw e;
+                        }
+                    }
+                    attempts++;
+                }
+
+                if (!response || !response.ok) {
+                    throw new Error(`HTTP error! status: ${response ? response.status : 'Network Failed'}`);
+                }
+                
+                const text = await response.text();
+                
+                const jsonText = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
+                const data = JSON.parse(jsonText);
+                
+                if (data.table && data.table.rows) {
+                    allResults = data.table.rows.map(row => {
+                        
+                        const seatNumberData = row.c[0];
+                        const nameData = row.c[1];
+                        const percentageData = row.c[2];
+                        const rankData = row.c[3];
+
+                        const seatNumber = seatNumberData ? seatNumberData.v : null;
+                        const name = nameData ? nameData.v : 'غير معروف';
+
+                        let percentageValue = 'N/A';
+                        if (percentageData && percentageData.v !== null) {
+                             // التعامل مع الأرقام العشرية (مثلاً 0.95)
+                            percentageValue = (parseFloat(percentageData.v) * 100).toFixed(2);
+                        } else if (percentageData && percentageData.f) {
+                            // التعامل مع القيم المنسقة كنص (مثلاً "95.00%")
+                             percentageValue = percentageData.f.replace('%', '').trim();
+                        }
+                        const percentage = `${percentageValue}%`;
+                        
+                        const rank = rankData ? rankData.v : 'N/A';
+                        
+                        return { seatNumber: String(seatNumber), name, percentage, rank: String(rank) }; 
+                    }).filter(r => r.seatNumber !== 'null');
+
+                    isDataLoaded = true;
+                    console.log(`Successfully loaded ${allResults.length} records from Google Sheet.`);
+                } else {
+                    throw new Error("Invalid data structure received from Google Sheet.");
+                }
+
+            } catch (error) {
+                console.error("Error fetching or parsing Google Sheet data:", error);
+                document.getElementById('error-text').textContent = 'عذراً، حدث خطأ أثناء تحميل ملف النتائج. (تأكد من الرابط والنشر).';
+                errorMessage.classList.remove('hidden');
+                isDataLoaded = false;
+            } finally {
+                loadingMessage.classList.add('hidden');
+                updateSearchButtonState();
+            }
+        }
+
+        // دالة فحص وعرض النتيجة
+        window.checkResult = async () => {
+            if (!checkSearchLimit()) return; // التحقق من الحد الأقصى قبل البدء
+
+            const id = seatNumberInput.value.trim();
+            errorMessage.classList.add('hidden');
+            searchButton.disabled = true;
+            searchButton.textContent = '... جاري البحث';
+
+            if (!id) {
+                document.getElementById('error-text').textContent = 'الرجاء إدخال رقم الجلوس أولاً.';
+                errorMessage.classList.remove('hidden');
+                searchButton.textContent = 'بحث';
+                updateSearchButtonState();
+                return;
+            }
+
+            if (!isDataLoaded) {
+                await fetchResultsFromSheet();
+                if (!isDataLoaded) {
+                     searchButton.textContent = 'بحث';
+                     return;
+                }
+            }
+            
+            const student = allResults.find(s => s.seatNumber === String(id));
+
+            if (student) {
+                // تسجيل محاولة البحث الناجحة
+                recordSearchAttempt();
+                
+                // عرض بيانات الطالب
+                document.getElementById('student-name').textContent = student.name;
+                document.getElementById('student-percentage').textContent = student.percentage;
+                document.getElementById('student-rank').textContent = student.rank;
+                
+                // إخفاء العنوان والوصف الرئيسي عند ظهور النتيجة
+                mainTitle.classList.add('hidden');
+                mainDescription.classList.add('hidden');
+
+                // تبديل الأقسام
+                querySection.classList.add('hidden');
+                resultSection.classList.remove('hidden');
+
+                // إطلاق تأثير الفرقعة للاحتفال
+                launchConfetti();
+
+            } else {
+                // حالة عدم العثور على الطالب - لا تسجل كمحاولة (لتشجيع المحاولة الصحيحة)
+                document.getElementById('error-text').textContent = `عذراً، لم يتم العثور على نتائج لرقم الجلوس ${id}. الرجاء التأكد من الرقم والمحاولة مرة أخرى.`;
+                errorMessage.classList.remove('hidden');
+            }
+            
+            searchButton.textContent = 'بحث';
+            updateSearchButtonState();
+        }
+
+        // دالة تحديث حالة زر البحث
+        function updateSearchButtonState() {
+            // يتم تفعيل الزر إذا كانت البيانات قد حملت وكانت هناك قيمة في حقل الإدخال ولم يتم تجاوز الحد
+            searchButton.disabled = seatNumberInput.value.length === 0 || !isDataLoaded || !checkSearchLimit();
+        }
+
+        // دالة إعادة تعيين التطبيق للاستعلام الجديد
+        window.resetApp = () => {
+            seatNumberInput.value = '';
+            searchButton.disabled = true;
+            errorMessage.classList.add('hidden');
+            
+            // إظهار العنوان والوصف الرئيسي عند العودة
+            mainTitle.classList.remove('hidden');
+            mainDescription.classList.remove('hidden');
+
+            querySection.classList.remove('hidden');
+            resultSection.classList.add('hidden');
+            updateSearchButtonState();
+        }
+
+        // الإعداد عند تحميل الصفحة
+        window.onload = () => {
+            seatNumberInput.addEventListener('input', updateSearchButtonState);
+            // ابدأ تحميل البيانات فورًا عند تحميل الصفحة وتحقق من الحد الأقصى
+            fetchResultsFromSheet(); 
+            checkSearchLimit();
+        };
+    </script>
+
+</body>
+</html>
